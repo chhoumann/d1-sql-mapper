@@ -1,7 +1,6 @@
 {
   "name": "d1-sql-mapper",
   "version": "0.2.0",
-  "private": true,
   "description": "Typed Cloudflare D1 queries from plain .sql files, checked by tsc through a TypeScript content mapper.",
   "keywords": [
     "cloudflare",
@@ -28,6 +27,9 @@
     "dist",
     "THIRD_PARTY_LICENSES"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=24.15"
   },
@@ -52,9 +54,13 @@
     "test": "vitest run",
     "example": "pnpm --filter example typecheck",
     "check": "pnpm build && pnpm typecheck && pnpm lint && pnpm unused && pnpm test && pnpm example",
-    "prepack": "pnpm run build"
+    "prepack": "pnpm run build",
+    "version-packages": "changeset version",
+    "release:check": "pnpm check",
+    "release": "npm publish --provenance"
   },
   "devDependencies": {
+    "@changesets/cli": "3.2.0",
     "@cloudflare/workers-types": "5.20261211.1",
     "@types/node": "24.19.5",
     "esbuild": "0.28.2",
