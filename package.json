@@ -1,6 +1,6 @@
 {
   "name": "d1-sql-mapper",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Typed Cloudflare D1 queries from plain .sql files, checked by tsc through a TypeScript content mapper.",
   "keywords": [
     "cloudflare",
