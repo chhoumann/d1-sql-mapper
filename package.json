@@ -1,6 +1,6 @@
 {
   "name": "d1-sql-mapper",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Typed Cloudflare D1 queries from plain .sql files, checked by tsc through a TypeScript content mapper.",
   "keywords": [
@@ -17,16 +17,15 @@
     "url": "git+https://github.com/chhoumann/d1-sql-mapper.git"
   },
   "type": "module",
-  "types": "./index.d.ts",
+  "types": "./dist/client.d.ts",
   "exports": {
     ".": {
-      "types": "./index.d.ts"
-    },
-    "./package.json": "./package.json"
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js"
+    }
   },
   "files": [
     "dist",
-    "index.d.ts",
     "THIRD_PARTY_LICENSES"
   ],
   "engines": {
@@ -46,8 +45,8 @@
     }
   },
   "scripts": {
-    "build": "esbuild src/mapper.ts --bundle --platform=node --format=esm --target=node24 --outfile=dist/mapper.js",
-    "typecheck": "tsc",
+    "build": "esbuild src/mapper.ts src/client.ts --bundle --platform=node --format=esm --target=node24 --outdir=dist && tsc -p tsconfig.client.json",
+    "typecheck": "tsc && tsc -p tsconfig.client.json --noEmit",
     "lint": "oxlint --deny-warnings",
     "unused": "knip",
     "test": "vitest run",
@@ -56,8 +55,10 @@
     "prepack": "pnpm run build"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261211.1",
     "@types/node": "24.19.5",
     "esbuild": "0.28.2",
+    "get-tsconfig": "4.14.7",
     "knip": "6.56.0",
     "oxlint": "1.98.0",
     "sqlite3-parser": "0.7.1",

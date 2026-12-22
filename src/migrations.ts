@@ -34,20 +34,26 @@ const MAPPER = hash(readFileSync(import.meta.filename), process.versions["sqlite
 
 /** Reads and replays the migrations, or returns `current` when nothing changed. */
 export function loadDatabase(directory: string, current?: Database): Database {
-  const { names, unreadable } = listMigrations(directory);
+  const listed = listMigrations(directory);
+  let unreadable = listed.unreadable;
   const migrations: Migration[] = [];
   let version = MAPPER;
-  for (const name of names) {
+  for (const name of listed.names) {
     const path = join(directory, name);
-    const sql = readFileSync(path, "utf8").replace(/^\uFEFF/, "");
+    let sql = "";
+    try {
+      sql = readFileSync(path, "utf8").replace(/^\uFEFF/, "");
+    } catch (error) {
+      unreadable = `Cannot read migration "${name}". Check the path and file permissions: ${(error as Error).message}`;
+    }
     version = hash(version, name, sql);
     migrations.push({ path, name, sql, version });
   }
-  const identity = hash(version, unreadable ?? "");
+  const identity = hash(directory, version, unreadable ?? "");
   if (current?.identity === identity) return current;
 
   const schema = new Schema();
-  const failure = replay(migrations, schema);
+  const failure = unreadable ? undefined : replay(migrations, schema);
   schema.applyQueryLimits();
   return { identity, migrations, schema, ...(failure ? { failure } : {}), ...(unreadable ? { unreadable } : {}) };
 }

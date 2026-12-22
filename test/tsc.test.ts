@@ -6,7 +6,7 @@ import { at, Project, ROOT, run, TSC } from "./project.ts";
 const QUERY = "src/queries/query.sql";
 const CALLER = "src/caller.ts";
 const caller = (...lines: string[]) =>
-  ['import type { RowOf } from "d1-sql-mapper";', 'import { all } from "./db.ts";', 'import query from "./queries/query.sql";', "declare const db: D1Database;", ...lines, ""].join("\n");
+  ['import type { RowOf } from "d1-sql-mapper";', 'import { all } from "d1-sql-mapper";', 'import query from "./queries/query.sql";', "declare const db: D1Database;", ...lines, ""].join("\n");
 
 test.concurrent("the compiler is the pinned one", async () => {
   expect((await run(TSC, ["--version"], ROOT)).text).toBe("Version 7.1.2");
@@ -45,9 +45,9 @@ test.concurrent("wrong callers fail at the caller", async () => {
   expect(exit).toBe(2);
   expect(errors).toEqual([
     [at(text, '"one"'), "TS2345"],
-    [at(text, "all(db, query);"), "TS2554"],
+    [at(text, "all(db, query);"), "TS2345"],
     [at(text, "null);"), "TS2345"],
-    [at(text, "2);"), "TS2554"],
+    [at(text, "1, 2);"), "TS2345"],
     [at(text, "row!.subtitle"), "TS2531"],
     [at(text, "titel"), "TS2551"],
     [at(text, '"SELECT 1"'), "TS2345"],
@@ -74,7 +74,7 @@ test.concurrent("migrations run in Wrangler's order", async () => {
 test.concurrent("a missing migrations directory is reported in tsconfig.json", async () => {
   const { exit, text } = await new Project({}, { contentMappers: [{ package: "d1-sql-mapper", options: { migrations: "db" } }] }).tsc();
   expect(exit).toBe(2);
-  expect(text).toMatch(/^tsconfig\.json\(\d+,\d+\): error d1-sql1: ENOENT/);
+  expect(text).toMatch(/^tsconfig\.json\(\d+,\d+\): error d1-sql4: ENOENT/);
 });
 
 test.concurrent("a migration cannot write files while types are checked", async () => {
@@ -104,7 +104,7 @@ test.concurrent.each(["--incremental", "--build"])("%s agrees with a fresh compi
 
 test.concurrent("a changed mapper bundle invalidates --incremental results", async () => {
   const project = new Project({ [QUERY]: "SELECT title FROM books", [CALLER]: caller("export const t: string = (await all(db, query))[0]!.title;") }, { linkMapper: false, compilerOptions: { incremental: true, tsBuildInfoFile: "cache.tsbuildinfo" } });
-  for (const path of ["package.json", "index.d.ts", "dist"]) cpSync(join(ROOT, path), project.path(`node_modules/d1-sql-mapper/${path}`), { recursive: true });
+  for (const path of ["package.json", "dist"]) cpSync(join(ROOT, path), project.path(`node_modules/d1-sql-mapper/${path}`), { recursive: true });
   const { readFile } = await import("node:fs/promises");
   const bundle = await readFile(project.path("node_modules/d1-sql-mapper/dist/mapper.js"), "utf8");
   expect((await project.tsc()).exit).toBe(0);

@@ -12,6 +12,7 @@ SELECT b.title, b.subtitle, COUNT(l.id) AS loans
 ```
 
 ```ts
+import { all } from "d1-sql-mapper";
 import booksByAuthor from "./queries/books-by-author.sql";
 
 const books = await all(env.DB, booksByAuthor, 7);
@@ -27,21 +28,21 @@ Rename `title` in a migration, and `tsc` points into the query:
 src/queries/books-by-author.sql(1,8): error d1-sql1: no such column: b.title
 ```
 
-There is no code generation, no annotation syntax and no bundler plugin. Wrangler bundles `.sql` files as strings on its own, and that string is all your Worker ships. The types come from a [TypeScript content mapper](https://www.typescriptlang.org/docs/handbook/content-mappers/introduction.html), which replays your migrations into an in-memory SQLite database and compiles each query against it.
+There is no code generation, no annotation syntax and no bundler plugin. Wrangler bundles `.sql` files as strings on its own, and query helpers pass that string directly to D1. The types come from a [TypeScript content mapper](https://www.typescriptlang.org/docs/handbook/content-mappers/introduction.html), which replays your migrations into an in-memory SQLite database and compiles each query against it.
 
 ## Set up
 
 You need TypeScript 7.1.2 or later and Node.js 24.15 or later. The package is not on npm yet, so install a tarball made with `pnpm pack`:
 
 ```sh
-pnpm add -D ./d1-sql-mapper-0.1.0.tgz typescript@7.1.2
+pnpm add -D ./d1-sql-mapper-0.2.0.tgz typescript@7.1.2 @cloudflare/workers-types
 ```
 
 Register the mapper in `tsconfig.json`, and include your migrations:
 
 ```json
 {
-  "compilerOptions": { "module": "esnext", "moduleResolution": "bundler", "noEmit": true, "strict": true },
+  "compilerOptions": { "module": "esnext", "moduleResolution": "bundler", "lib": ["esnext"], "types": ["@cloudflare/workers-types"], "noEmit": true, "strict": true },
   "include": ["src", "migrations"],
   "contentMappers": [{ "package": "d1-sql-mapper" }]
 }
@@ -53,8 +54,7 @@ Then run the compiler with the flag that lets it start a mapper:
 tsc --runExternalCode
 ```
 
-> [!IMPORTANT]
-> `include` must cover the migrations directory. `tsc --watch` only notices a new file that `include` matches, so without it a new migration is missed until you restart the watcher.
+The mapper reports `d1-sql3` when migration discovery cannot cover new files. Include the whole migrations directory or its `*.sql` glob, and do not exclude migrations.
 
 Every `.sql` file that `include` matches must be a migration or hold one query. Keep seeds and schema dumps elsewhere, or list them in `exclude`.
 
@@ -72,16 +72,22 @@ With several databases, give each one its own `tsconfig.json`.
 
 ## Run a query
 
-An import is a `Query<Params, Row>`: a string that remembers its parameters and rows. One small function in your own code connects it to D1:
+An import is a `Query<Params, Row>`: a string that remembers its parameters and rows. Import the execution helpers from the package root:
 
 ```ts
-import type { Query } from "d1-sql-mapper";
+import { all, first, prepare, run } from "d1-sql-mapper";
 
-export async function all<Params extends readonly unknown[], Row>(db: D1Database, query: Query<Params, Row>, ...params: Params): Promise<Row[]> {
-  const { results } = await db.prepare(query).bind(...params).all<Row>();
-  return results;
-}
+const books = await all(env.DB, booksByAuthor, 7);
+const book = await first(env.DB, booksByAuthor, 7); // row or null
+const statement = prepare(env.DB, booksByAuthor).bind(7);
+const result = await statement.all(); // typed results and D1 metadata
+const title = await statement.first("title"); // string or null
+await run(env.DB, booksByAuthor, 7); // D1 result and metadata
 ```
+
+Queries with no parameters can execute immediately after `prepare`. Statements without result columns expose `run`; `all` and `first` require result columns, including `RETURNING`. The helpers use the stock `@cloudflare/workers-types` types.
+
+The native `env.DB.prepare(string)` API remains independent and accepts untyped SQL. Type assertions and erased binding values can bypass TypeScript checks; the helpers do not validate values at runtime.
 
 `RowOf<typeof query>` names a query's row type. [`example/`](example) is a complete Worker.
 

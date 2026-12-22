@@ -76,3 +76,16 @@ test("every request is answered, and the mapper exits when its input closes", as
   for (const id of ["unknown project", "closed project"]) expect(replies.find((r) => r.id === id)!.result!["diagnostics"]).toHaveLength(1);
   expect(exit).toBe(0);
 });
+
+test("configuration identity distinguishes migration directories with identical contents", async () => {
+  const { mkdirSync, cpSync } = await import("node:fs");
+  const other = join(directory, "other");
+  mkdirSync(other);
+  cpSync(join(directory, "0001.sql"), join(other, "0001.sql"));
+  const { replies } = await talk([
+    ...open(["utf-16"]),
+    frame("other", "openProject", { projectHandle: "other", configFileName: join(directory, "tsconfig.json"), options: { migrations: "other" }, compilerOptions: {} }),
+  ]);
+  expect(replies[1]!.result!["configIdentity"], "BUG: changing migration paths changes generated imports and must invalidate cached transforms").not.toBe(replies[2]!.result!["configIdentity"]);
+  expect(replies[2]!.result!["watchedFiles"]).toEqual([other, join(other, "0001.sql")]);
+});

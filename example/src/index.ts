@@ -1,4 +1,4 @@
-import { all } from "./db.ts";
+import { all } from "d1-sql-mapper";
 import authorStats from "./queries/author-stats.sql";
 import lendBook from "./queries/lend-book.sql";
 import searchBooks from "./queries/search-books.sql";

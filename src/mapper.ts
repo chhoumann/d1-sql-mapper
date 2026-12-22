@@ -1,4 +1,5 @@
 import { dirname, relative, resolve } from "node:path";
+import { migrationSetting, watchProblem, type ConfigurationProblem } from "./config.ts";
 import { analyze, type Problem } from "./analyze.ts";
 import { loadDatabase, type Database } from "./migrations.ts";
 import { serve } from "./rpc.ts";
@@ -8,6 +9,7 @@ import { migrationModule, queryModule } from "./virtual.ts";
 interface Project {
   directory: string;
   database: Database;
+  problem?: ConfigurationProblem;
 }
 
 const CODE = 1;
@@ -21,16 +23,16 @@ serve({
     return { positionEncoding: encoding, diagnosticSource: "d1-sql" };
   },
 
-  openProject({ projectHandle, configFileName, options }: { projectHandle: string; configFileName: string; options?: { migrations?: unknown } | null }) {
-    const setting = options?.migrations ?? "migrations";
-    const directory = resolve(dirname(configFileName), String(setting));
+  openProject({ projectHandle, configFileName, options }: { projectHandle: string; configFileName: string; options?: unknown }) {
+    const setting = migrationSetting(options);
+    const directory = resolve(dirname(configFileName), setting.directory);
     const database = loadDatabase(directory);
-    projects.set(projectHandle, { directory, database });
-    const message = typeof setting === "string" ? database.unreadable : '"migrations" must be a directory name';
+    const problem = setting.problem ?? (database.unreadable ? { code: 4, path: ["migrations"], messageText: database.unreadable } : watchProblem(configFileName, directory));
+    projects.set(projectHandle, { directory, database, ...(problem ? { problem } : {}) });
     return {
-      configIdentity: database.identity,
+      configIdentity: `${database.identity}:${problem?.code ?? 0}:${problem?.messageText ?? ""}`,
       watchedFiles: [directory, ...database.migrations.map((m) => m.path)],
-      optionDiagnostics: message ? [{ path: options?.migrations === undefined ? [] : ["migrations"], messageText: message, code: CODE }] : [],
+      optionDiagnostics: problem ? [problem] : [],
     };
   },
 
@@ -52,9 +54,10 @@ serve({
 function transform(projectHandle: string, fileName: string, content: string): object {
   const project = projects.get(projectHandle);
   if (!project) throw new Error(`project ${projectHandle} is not open`);
+  if (project.problem) return placeholder(undefined);
   refresh();
   const { migrations, schema, failure, unreadable } = project.database;
-  if (unreadable) return placeholder(undefined); // Reported in tsconfig.json, which an error in this file would hide.
+  if (unreadable) return failed({ message: unreadable, start: 0, length: 0 }, content, 4);
 
   const path = resolve(fileName);
   const position = migrations.findIndex((m) => m.path === path);
@@ -94,11 +97,11 @@ function refresh(): void {
   for (const project of projects.values()) project.database = loadDatabase(project.directory, project.database);
 }
 
-function failed({ message, start, length }: Problem, content: string): object {
+function failed({ message, start, length }: Problem, content: string, code = CODE): object {
   const at = offsets(content);
   const from = Math.min(start, content.length);
   const to = Math.min(start + length, content.length);
-  return { text: "export {};\n", extension: ".ts", diagnostics: [{ messageText: message, start: at(from), length: at(to) - at(from), code: CODE }] };
+  return { text: "export {};\n", extension: ".ts", diagnostics: [{ messageText: message, start: at(from), length: at(to) - at(from), code }] };
 }
 
 /** Converts string indices to offsets in the negotiated encoding. */

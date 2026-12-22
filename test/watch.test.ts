@@ -7,7 +7,7 @@ import { Project, TSC } from "./project.ts";
 const QUERY = "src/queries/query.sql";
 const FILES = {
   [QUERY]: "SELECT reader FROM loans",
-  "src/caller.ts": 'import { all } from "./db.ts";\nimport query from "./queries/query.sql";\nexport const readers = async (db: D1Database): Promise<string[]> => (await all(db, query)).map((row) => row.reader);\n',
+  "src/caller.ts": 'import { all } from "d1-sql-mapper";\nimport query from "./queries/query.sql";\nexport const readers = async (db: D1Database): Promise<string[]> => (await all(db, query)).map((row) => row.reader);\n',
 };
 const LOANS = "CREATE TABLE loans (id INTEGER PRIMARY KEY, isbn TEXT NOT NULL, reader TEXT NOT NULL, due TEXT NOT NULL, returned TEXT);\n";
 const isBad = (errors: string[]) => errors.length > 0;
@@ -30,6 +30,11 @@ class Watcher implements AsyncDisposable {
     if (this.#child.kill()) await exited;
   }
 
+  change(edit: () => void): void {
+    this.#output = "";
+    edit();
+  }
+
   /** The errors of the latest build, once `isDone` accepts them or the time is up. */
   async errors(isDone: (errors: string[]) => boolean, timeout = 10_000): Promise<string[]> {
     for (const end = Date.now() + timeout; ; await sleep(20)) {
@@ -37,7 +42,8 @@ class Watcher implements AsyncDisposable {
       const latest = builds.at(-1)!;
       const errors = errorsIn(latest.split(/^.*Found \d+ errors?\./m)[0]!);
       const finished = /Found \d+ errors?\./.test(latest);
-      if ((finished && isDone(errors)) || Date.now() > end) return errors;
+      if (finished && isDone(errors)) return errors;
+      if (Date.now() > end) throw new Error(`The watcher did not complete the expected build: ${this.#output}`);
     }
   }
 }
@@ -57,6 +63,8 @@ test.concurrent.each([
     ["a new migration renames a column", () => project.write(added, "ALTER TABLE loans RENAME COLUMN reader TO member;"), isBad],
     ["the new migration is edited", () => project.write(added, "CREATE INDEX by_due ON loans (due);"), isGood],
     ["the new migration changes a type", () => project.write(added, "ALTER TABLE loans DROP COLUMN reader; ALTER TABLE loans ADD COLUMN reader INTEGER NOT NULL DEFAULT 0;"), isBad],
+    ["the new migration is renamed", () => renameSync(project.path(added), project.path("migrations/0010_renamed.sql")), isBad],
+    ["the new migration is restored", () => renameSync(project.path("migrations/0010_renamed.sql"), project.path(added)), isBad],
     ["the new migration is deleted", () => rmSync(project.path(added)), isGood],
     ["an old migration changes a type", () => project.write("migrations/0002_loans.sql", LOANS.replace("reader TEXT", "reader INTEGER")), isBad],
     ["the old migration is restored", () => project.write("migrations/0002_loans.sql", LOANS), isGood],
@@ -67,19 +75,15 @@ test.concurrent.each([
     ["renaming it back repairs it", () => renameSync(project.path("migrations/0000_index.sql"), project.path("migrations/0003_index.sql")), isGood],
   ];
   for (const [label, edit, isDone] of steps) {
-    edit();
+    watcher.change(edit);
     const [shown, fresh] = await Promise.all([watcher.errors(isDone), project.tsc("--incremental", "false", "--tsBuildInfoFile", "null").then(({ text }) => errorsIn(text))]);
     expect(shown, label).toEqual(fresh);
     expect(isDone(fresh), label).toBe(true);
   }
 });
 
-test.concurrent("TypeScript does not notice a new migration outside `include`", async () => {
+test.concurrent("unsafe discovery is rejected before the first watch build", async () => {
   const project = new Project(FILES, { include: ["src"] });
   await using watcher = new Watcher(project.directory);
-  expect(await watcher.errors((errors) => errors.length === 0)).toEqual([]);
-  await sleep(300);
-  project.write("migrations/0009_new.sql", "ALTER TABLE loans RENAME COLUMN reader TO member;");
-  expect(await watcher.errors((errors) => errors.length > 0, 1500)).toEqual([]);
-  expect((await project.tsc()).text).toContain(`${QUERY}(1,8): error d1-sql1: no such column: reader`);
+  expect((await watcher.errors(isBad)).join("\n")).toContain("error d1-sql3:");
 });
