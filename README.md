@@ -42,21 +42,18 @@ The mapper replays your migrations into an in-memory SQLite database and compile
 
 You need Node.js 24.15 or later and TypeScript 7.1. The tests run against 7.1.2.
 
-The package is not on npm yet, so build a tarball from a checkout of this repository:
+In your Worker project, install the package along with TypeScript and the Workers types:
 
 ```sh
-# in your d1-sql-mapper checkout
-pnpm install
-pnpm pack
+pnpm add d1-sql-mapper
+pnpm add -D typescript@7.1.2 @cloudflare/workers-types
 ```
 
-Then install it, with the path to that checkout:
+Or with npm:
 
 ```sh
-# in your Worker project
-pnpm add -D typescript@7.1.2 \
-  @cloudflare/workers-types \
-  ../d1-sql-mapper/d1-sql-mapper-0.2.0.tgz
+npm install d1-sql-mapper
+npm install -D typescript@7.1.2 @cloudflare/workers-types
 ```
 
 Register the mapper in `tsconfig.json`, and include the migrations directory next to your source:
