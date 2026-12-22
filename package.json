@@ -1,0 +1,67 @@
+{
+  "name": "d1-sql-mapper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed Cloudflare D1 queries from plain .sql files, checked by tsc through a TypeScript content mapper.",
+  "keywords": [
+    "cloudflare",
+    "content-mapper",
+    "d1",
+    "sql",
+    "sqlite",
+    "typescript"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chhoumann/d1-sql-mapper.git"
+  },
+  "type": "module",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "index.d.ts",
+    "THIRD_PARTY_LICENSES"
+  ],
+  "engines": {
+    "node": ">=24.15"
+  },
+  "packageManager": "pnpm@11.29.1",
+  "typescript": {
+    "contentMapper": {
+      "exec": [
+        "node",
+        "dist/mapper.js"
+      ],
+      "extensions": [
+        ".sql"
+      ],
+      "dynamicConfig": true
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/mapper.ts --bundle --platform=node --format=esm --target=node24 --outfile=dist/mapper.js",
+    "typecheck": "tsc",
+    "lint": "oxlint --deny-warnings",
+    "unused": "knip",
+    "test": "vitest run",
+    "example": "pnpm --filter example typecheck",
+    "check": "pnpm build && pnpm typecheck && pnpm lint && pnpm unused && pnpm test && pnpm example",
+    "prepack": "pnpm run build"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "knip": "6.56.0",
+    "oxlint": "1.98.0",
+    "sqlite3-parser": "0.7.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
