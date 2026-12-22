@@ -20,6 +20,10 @@ test("the packed package works in a clean project", async () => {
   writeFileSync(join(directory, "pnpm-workspace.yaml"), workspace.slice(workspace.indexOf("minimumReleaseAge:")));
   const installed = await pnpm(["install", "--prefer-offline", "--ignore-scripts"], directory);
   expect(installed.exit, installed.text).toBe(0);
+  for (const { path } of files) {
+    const occurrences = readFileSync(join(directory, "node_modules/d1-sql-mapper", path), "utf8").match(/\u2014/g)?.length ?? 0;
+    expect(occurrences, `Packed file ${path} must not contain U+2014`).toBe(0);
+  }
 
   const resolved = await run(process.execPath, ["--input-type=module", "-e", `
     import assert from "node:assert/strict";

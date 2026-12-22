@@ -108,7 +108,10 @@ test.concurrent("a changed mapper bundle invalidates --incremental results", asy
   const { readFile } = await import("node:fs/promises");
   const bundle = await readFile(project.path("node_modules/d1-sql-mapper/dist/mapper.js"), "utf8");
   expect((await project.tsc()).exit).toBe(0);
-  project.write("node_modules/d1-sql-mapper/dist/mapper.js", bundle.replace('? "string" : ""', '? "Date" : ""'));
+  const changed = bundle.replace(/\?\s*"string"\s*:\s*""/, '? "Date" : ""');
+  expect(changed, "the cache-invalidation mutant must change the bundle").not.toBe(bundle);
+  project.write("node_modules/d1-sql-mapper/dist/mapper.js", changed);
+  expect(await run(process.execPath, ["--check", project.path("node_modules/d1-sql-mapper/dist/mapper.js")], project.directory)).toEqual({ exit: 0, text: "" });
   expect((await project.tsc()).text).toMatch(/^src\/caller\.ts\(5,14\): error TS2322/m);
   project.write("node_modules/d1-sql-mapper/dist/mapper.js", bundle);
   expect((await project.tsc()).exit).toBe(0);
